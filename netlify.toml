@@ -1,0 +1,5 @@
+# Netlify serves the static site in /public. No build step needed:
+# the optimisation model runs in the browser (JavaScript port of main.py).
+[build]
+  publish = "public"
+  command = ""

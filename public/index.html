@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mountain Peak Optimization</title>
+    <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: #f8fafc; margin: 0; padding: 20px; }
+        h2 { text-align: center; color: #0f172a; margin-top: 0; }
+        .container { display: flex; gap: 20px; max-width: 1200px; margin: auto; align-items: stretch; }
+        .controls { background: white; padding: 25px; border-radius: 10px; border: 1px solid #cbd5e1; width: 340px; flex-shrink: 0; }
+        .graph { background: white; border-radius: 10px; border: 1px solid #cbd5e1; flex: 1; min-width: 0; height: 600px; overflow: hidden; }
+        label { display: flex; justify-content: space-between; margin-top: 12px; font-weight: bold; color: #334155; }
+        .field { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+        .field input[type=range] { flex: 1; min-width: 0; accent-color: #2563eb; }
+        .field input[type=number] { width: 90px; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 5px; }
+        .field input.invalid { border-color: #dc2626; background: #fef2f2; }
+        .error { color: #dc2626; font-size: 12px; margin-top: 2px; }
+        button { width: 100%; background: #2563eb; color: white; border: none; padding: 10px; border-radius: 5px; cursor: pointer; margin-top: 16px; font-weight: bold; }
+        button:hover { background: #1d4ed8; }
+        .calc-box { margin-top: 15px; background: #eff6ff; padding: 12px; border-radius: 5px; font-size: 13px; border-left: 4px solid #2563eb; }
+        .calc-box p { margin: 6px 0; }
+        .calc-box.stale { opacity: .55; }
+        .status { font-size: 12px; color: #64748b; margin-top: 8px; min-height: 16px; }
+        @media (max-width: 860px) {
+            body { padding: 12px; }
+            .container { flex-direction: column; }
+            .controls { width: 100%; }
+            .graph { height: 70vh; min-height: 380px; }
+        }
+    </style>
+</head>
+<body>
+
+    <h2>⛰️ BSAI Model: Mountain Peak Optimization (Multivariable Calculus)</h2>
+
+    <div class="container">
+        <div class="controls">
+            <h3>Calculations &amp; Parameters</h3>
+            <form id="params-form" novalidate>
+                <label for="x_start">Start X Position (x₀)</label>
+                <div class="field">
+                    <input type="range" data-for="x_start" min="-10" max="10" step="0.1" value="-3" aria-label="Start X slider">
+                    <input type="number" id="x_start" name="x_start" min="-10" max="10" step="0.1" value="-3.0">
+                </div>
+                <div class="error" id="x_start-error"></div>
+
+                <label for="y_start">Start Y Position (y₀)</label>
+                <div class="field">
+                    <input type="range" data-for="y_start" min="-10" max="10" step="0.1" value="-3" aria-label="Start Y slider">
+                    <input type="number" id="y_start" name="y_start" min="-10" max="10" step="0.1" value="-3.0">
+                </div>
+                <div class="error" id="y_start-error"></div>
+
+                <label for="lr">Learning Rate (α)</label>
+                <div class="field">
+                    <input type="range" data-for="lr" min="0.01" max="1.5" step="0.01" value="0.1" aria-label="Learning rate slider">
+                    <input type="number" id="lr" name="lr" min="0.0001" max="1.5" step="0.01" value="0.1">
+                </div>
+                <div class="error" id="lr-error"></div>
+
+                <label for="epochs">Steps (Epochs)</label>
+                <div class="field">
+                    <input type="range" data-for="epochs" min="0" max="200" step="1" value="15" aria-label="Steps slider">
+                    <input type="number" id="epochs" name="epochs" min="0" max="200" step="1" value="15">
+                </div>
+                <div class="error" id="epochs-error"></div>
+
+                <button type="submit">Recalculate &amp; Climb</button>
+            </form>
+            <div class="status" id="status">Diagram updates live as you type or drag.</div>
+
+            <div class="calc-box" id="calc-box">
+                <p><b>Function:</b> f(x, y) = 20 - (x² + y²)</p>
+                <p><b>Start:</b> (<span id="start-x"></span>, <span id="start-y"></span>) &nbsp; z = <span id="start-z"></span></p>
+                <p><b>Final Pos:</b> (<span id="final-x"></span>, <span id="final-y"></span>)</p>
+                <p><b>Peak Height (z):</b> <span id="final-z"></span></p>
+                <p><b>Formula:</b> x<sub>new</sub> = x + α(-2x)</p>
+                <p><b>Behaviour:</b> <span id="behaviour"></span></p>
+            </div>
+        </div>
+
+        <div class="graph" id="plotly-graph"></div>
+    </div>
+
+    <script>
+        // ---- Model: same maths as MountainOptimizationModel in main.py ----
+        var LIMITS = { x_start: [-10, 10], y_start: [-10, 10], lr: [0.0001, 1.5], epochs: [0, 200] };
+
+        function mountainFunction(x, y) { return 20 - (x * x + y * y); }
+        function computeGradient(x, y) { return [-2 * x, -2 * y]; }   // df/dx = -2x, df/dy = -2y
+        function round3(v) { return Math.round(v * 1000) / 1000; }
+
+        function runOptimization(p) {
+            var x = p.x_start, y = p.y_start;
+            var xs = [round3(x)], ys = [round3(y)], zs = [round3(mountainFunction(x, y))];
+            for (var i = 0; i < p.epochs; i++) {
+                var g = computeGradient(x, y);
+                x = x + p.lr * g[0];   // Gradient Ascent Update
+                y = y + p.lr * g[1];
+                xs.push(round3(x)); ys.push(round3(y)); zs.push(round3(mountainFunction(x, y)));
+            }
+            return { path_x: xs, path_y: ys, path_z: zs };
+        }
+
+        function fmt(v) { return Number(v.toPrecision(3)).toString(); }
+
+        function describeBehaviour(lr) {
+            // Each step multiplies the distance from the peak by |1 - 2α|.
+            var factor = Math.abs(1 - 2 * lr);
+            if (lr === 0.5) return 'Reaches the peak in one step (α = 0.5).';
+            if (factor < 1) return 'Converges ' + (lr < 0.5 ? 'smoothly' : 'while zig-zagging') +
+                ' — distance shrinks ×' + fmt(factor) + ' per step.';
+            if (factor === 1) return 'Oscillates forever — distance never shrinks (α = 1).';
+            return 'Diverges — distance grows ×' + fmt(factor) + ' per step. Lower α.';
+        }
+
+        function buildResult(p) {
+            var r = runOptimization(p);
+            // Size the terrain so the whole path always sits on it.
+            var maxAbs = 0;
+            r.path_x.concat(r.path_y).forEach(function (v) { maxAbs = Math.max(maxAbs, Math.abs(v)); });
+            var extent = Math.max(4, maxAbs * 1.1), n = 40, grid = [], surf = [];
+            for (var i = 0; i < n; i++) grid.push(-extent + (2 * extent * i) / (n - 1));
+            for (var row = 0; row < n; row++) {
+                surf.push(grid.map(function (gx) { return mountainFunction(gx, grid[row]); }));
+            }
+            r.surf_x = grid; r.surf_y = grid; r.surf_z = surf;
+            r.behaviour = describeBehaviour(p.lr);
+            return r;
+        }
+
+        function parseParams(raw) {
+            var params = {}, errors = {};
+            Object.keys(LIMITS).forEach(function (field) {
+                var text = String(raw[field]).trim(), lo = LIMITS[field][0], hi = LIMITS[field][1];
+                var value = Number(text);
+                if (text === '' || !isFinite(value)) { errors[field] = 'Enter a valid number.'; return; }
+                if (field === 'epochs' && !Number.isInteger(value)) { errors[field] = 'Steps must be a whole number.'; return; }
+                if (value < lo || value > hi) { errors[field] = 'Must be between ' + lo + ' and ' + hi + '.'; return; }
+                params[field] = value;
+            });
+            return { params: params, errors: errors };
+        }
+
+        // ---- View ----
+        var graph = document.getElementById('plotly-graph');
+        var form = document.getElementById('params-form');
+        var statusEl = document.getElementById('status');
+        var calcBox = document.getElementById('calc-box');
+
+        function render(r) {
+            var surfaceTrace = {
+                z: r.surf_z, x: r.surf_x, y: r.surf_y,
+                type: 'surface', colorscale: 'Earth', opacity: 0.7,
+                name: 'Mountain Terrain', showscale: false
+            };
+            var pathTrace = {
+                x: r.path_x, y: r.path_y, z: r.path_z,
+                mode: 'lines+markers',
+                marker: { size: 5, color: 'red' },
+                line: { color: 'red', width: 4 },
+                type: 'scatter3d',
+                name: 'Calculated Path'
+            };
+            var layout = {
+                title: 'Multivariable Gradient Ascent Path',
+                scene: {
+                    xaxis: {title: 'X'}, yaxis: {title: 'Y'}, zaxis: {title: 'Elevation (z)'},
+                    aspectmode: 'manual', aspectratio: {x: 1, y: 1, z: 0.8},
+                    camera: { eye: {x: 1.5, y: 1.5, z: 1.1} }
+                },
+                margin: {l: 0, r: 0, b: 0, t: 40},
+                legend: { x: 0, y: 1 },
+                uirevision: 'keep-camera'   // keep the user's rotation/zoom between updates
+            };
+            Plotly.react(graph, [surfaceTrace, pathTrace], layout, {responsive: true});
+
+            var last = r.path_x.length - 1;
+            document.getElementById('start-x').textContent = r.path_x[0];
+            document.getElementById('start-y').textContent = r.path_y[0];
+            document.getElementById('start-z').textContent = r.path_z[0];
+            document.getElementById('final-x').textContent = r.path_x[last];
+            document.getElementById('final-y').textContent = r.path_y[last];
+            document.getElementById('final-z').textContent = r.path_z[last];
+            document.getElementById('behaviour').textContent = r.behaviour;
+            calcBox.classList.remove('stale');
+        }
+
+        function showErrors(errors) {
+            form.querySelectorAll('input[type=number]').forEach(function (inp) {
+                var msg = errors[inp.name] || '';
+                document.getElementById(inp.name + '-error').textContent = msg;
+                inp.classList.toggle('invalid', !!msg);
+            });
+        }
+
+        // ---- Controller ----
+        function update() {
+            var raw = {};
+            form.querySelectorAll('input[type=number]').forEach(function (inp) { raw[inp.name] = inp.value; });
+            var parsed = parseParams(raw);
+            showErrors(parsed.errors);
+            if (Object.keys(parsed.errors).length) {
+                calcBox.classList.add('stale');
+                statusEl.textContent = 'Fix the highlighted field to update the diagram.';
+                return;
+            }
+            render(buildResult(parsed.params));
+            statusEl.textContent = 'Diagram updates live as you type or drag.';
+        }
+
+        var timer = null;
+        function scheduleUpdate() { clearTimeout(timer); timer = setTimeout(update, 60); }
+
+        // Keep each slider and number box in sync, and recalculate on any change.
+        form.querySelectorAll('input[type=range]').forEach(function (slider) {
+            var box = document.getElementById(slider.dataset.for);
+            slider.addEventListener('input', function () { box.value = slider.value; scheduleUpdate(); });
+            box.addEventListener('input', function () {
+                if (box.value !== '' && isFinite(box.value)) slider.value = box.value;
+                scheduleUpdate();
+            });
+        });
+        form.addEventListener('submit', function (e) { e.preventDefault(); clearTimeout(timer); update(); });
+
+        update();
+    </script>
+</body>
+</html>
