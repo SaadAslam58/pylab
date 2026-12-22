@@ -77,7 +77,11 @@
                 <p><b>Start:</b> (<span id="start-x"></span>, <span id="start-y"></span>) &nbsp; z = <span id="start-z"></span></p>
                 <p><b>Final Pos:</b> (<span id="final-x"></span>, <span id="final-y"></span>)</p>
                 <p><b>Peak Height (z):</b> <span id="final-z"></span></p>
-                <p><b>Formula:</b> x<sub>new</sub> = x + α(-2x)</p>
+                <p><b>1st derivatives:</b> f<sub>x</sub> = -2x, &nbsp; f<sub>y</sub> = -2y</p>
+                <p><b>Formula:</b> x<sub>new</sub> = x + α·f<sub>x</sub> = x + α(-2x)</p>
+                <p><b>2nd derivatives:</b> f<sub>xx</sub> = <span id="fxx"></span>, &nbsp; f<sub>yy</sub> = <span id="fyy"></span>, &nbsp; f<sub>xy</sub> = <span id="fxy"></span></p>
+                <p><b>2nd derivative test:</b> D = f<sub>xx</sub>·f<sub>yy</sub> − f<sub>xy</sub>² = <span id="D"></span>
+                   → (0, 0) is a <b id="verdict"></b>, z = 20</p>
                 <p><b>Behaviour:</b> <span id="behaviour"></span></p>
             </div>
         </div>
@@ -90,7 +94,17 @@
         var LIMITS = { x_start: [-10, 10], y_start: [-10, 10], lr: [0.0001, 1.5], epochs: [0, 200] };
 
         function mountainFunction(x, y) { return 20 - (x * x + y * y); }
-        function computeGradient(x, y) { return [-2 * x, -2 * y]; }   // df/dx = -2x, df/dy = -2y
+        function computeGradient(x, y) { return [-2 * x, -2 * y]; }   // 1st derivatives: df/dx = -2x, df/dy = -2y
+        function computeSecondDerivatives() { return { fxx: -2, fyy: -2, fxy: 0 }; }   // 2nd derivatives
+
+        function secondDerivativeTest() {
+            // D = fxx * fyy - fxy^2. If D > 0 and fxx < 0 the critical point (0, 0) is a maximum.
+            var s = computeSecondDerivatives();
+            var D = s.fxx * s.fyy - s.fxy * s.fxy;
+            var verdict = D > 0 ? (s.fxx < 0 ? 'maximum (peak)' : 'minimum')
+                        : D < 0 ? 'saddle point' : 'test inconclusive';
+            return { fxx: s.fxx, fyy: s.fyy, fxy: s.fxy, D: D, verdict: verdict };
+        }
         function round3(v) { return Math.round(v * 1000) / 1000; }
 
         function runOptimization(p) {
@@ -225,6 +239,11 @@
             });
         });
         form.addEventListener('submit', function (e) { e.preventDefault(); clearTimeout(timer); update(); });
+
+        var test = secondDerivativeTest();
+        ['fxx', 'fyy', 'fxy', 'D', 'verdict'].forEach(function (k) {
+            document.getElementById(k).textContent = test[k];
+        });
 
         update();
     </script>

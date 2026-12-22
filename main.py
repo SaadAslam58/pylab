@@ -30,8 +30,29 @@ class MountainOptimizationModel:
 
     @staticmethod
     def compute_gradient(x, y):
-        # Partial Derivatives: df/dx = -2x, df/dy = -2y
+        # First partial derivatives: df/dx = -2x, df/dy = -2y
         return -2 * x, -2 * y
+
+    @staticmethod
+    def compute_second_derivatives():
+        # Second partial derivatives (differentiate again):
+        # d2f/dx2 = -2, d2f/dy2 = -2, d2f/dxdy = 0
+        return -2, -2, 0
+
+    @classmethod
+    def second_derivative_test(cls):
+        # D = fxx * fyy - fxy^2. If D > 0 and fxx < 0 the critical point (0, 0) is a maximum.
+        fxx, fyy, fxy = cls.compute_second_derivatives()
+        D = fxx * fyy - fxy ** 2
+        if D > 0 and fxx < 0:
+            verdict = "maximum (peak)"
+        elif D > 0:
+            verdict = "minimum"
+        elif D < 0:
+            verdict = "saddle point"
+        else:
+            verdict = "test inconclusive"
+        return {"fxx": fxx, "fyy": fyy, "fxy": fxy, "D": D, "verdict": verdict}
 
     def run_optimization(self):
         x_path = [round(self.x, 3)]
@@ -178,7 +199,11 @@ HTML_TEMPLATE = """
                 <p><b>Start:</b> (<span id="start-x"></span>, <span id="start-y"></span>) &nbsp; z = <span id="start-z"></span></p>
                 <p><b>Final Pos:</b> (<span id="final-x"></span>, <span id="final-y"></span>)</p>
                 <p><b>Peak Height (z):</b> <span id="final-z"></span></p>
-                <p><b>Formula:</b> x<sub>new</sub> = x + α(-2x)</p>
+                <p><b>1st derivatives:</b> f<sub>x</sub> = -2x, &nbsp; f<sub>y</sub> = -2y</p>
+                <p><b>Formula:</b> x<sub>new</sub> = x + α·f<sub>x</sub> = x + α(-2x)</p>
+                <p><b>2nd derivatives:</b> f<sub>xx</sub> = {{ test.fxx }}, &nbsp; f<sub>yy</sub> = {{ test.fyy }}, &nbsp; f<sub>xy</sub> = {{ test.fxy }}</p>
+                <p><b>2nd derivative test:</b> D = f<sub>xx</sub>·f<sub>yy</sub> − f<sub>xy</sub>² = {{ test.D }}
+                   → (0, 0) is a <b>{{ test.verdict }}</b>, z = 20</p>
                 <p><b>Behaviour:</b> <span id="behaviour"></span></p>
             </div>
         </div>
@@ -305,7 +330,8 @@ def index():
     values = {k: (source.get(k, DEFAULTS[k])) for k in DEFAULTS}
     result = None if errors else build_result(params)
     return render_template_string(
-        HTML_TEMPLATE, fields=FIELDS, values=values, errors=errors, result=result
+        HTML_TEMPLATE, fields=FIELDS, values=values, errors=errors, result=result,
+        test=MountainOptimizationModel.second_derivative_test(),
     )
 
 
