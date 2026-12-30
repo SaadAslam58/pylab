@@ -175,7 +175,7 @@ HTML_TEMPLATE = """
 </head>
 <body>
 
-    <h2>⛰️ BSAI Model: Mountain Peak Optimization (Multivariable Calculus)</h2>
+    <h2>Mountain Peak Optimization (Multivariable Calculus)</h2>
 
     <div class="container">
         <div class="controls">
